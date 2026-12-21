@@ -8,6 +8,9 @@ Status 由 repo 侧状态（triage 标签、assignee、关联 PR、开闭状态�
     GH_TOKEN=<org Projects RW token> python3 scripts/project_status_sync.py --issue 123 [456 ...]
     GH_TOKEN=... python3 scripts/project_status_sync.py --pr 789
     GH_TOKEN=... python3 scripts/project_status_sync.py --all
+
+fork 注意：OWNER/REPO/PROJECT_ID 是上游 org 的看板配置。未改成本仓库自己的看板前，
+在 GitHub Actions 中会自动跳过（见 main 的仓库守卫），不会每日刷失败。
 """
 
 from __future__ import annotations
@@ -288,6 +291,16 @@ def sync_all() -> None:
     )
 
 
+def _is_configured_repo() -> bool:
+    """当前仓库是否就是 OWNER/REPO 配置指向的仓库。
+
+    GitHub Actions 自带 GITHUB_REPOSITORY（owner/repo）。fork 上该值与上游配置不一致，
+    此时同步必然失败、且不应去改上游 org 的看板，直接跳过。本地手动运行不设此变量，不受限。
+    """
+    current = os.environ.get("GITHUB_REPOSITORY")
+    return not current or current == f"{OWNER}/{REPO}"
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     group = parser.add_mutually_exclusive_group(required=True)
@@ -295,6 +308,13 @@ def main() -> None:
     group.add_argument("--pr", type=int, help="同步该 PR closing reference 指向的 issue")
     group.add_argument("--all", action="store_true", help="全量对账")
     args = parser.parse_args()
+
+    if not _is_configured_repo():
+        print(
+            f"当前仓库 {os.environ['GITHUB_REPOSITORY']} 不是配置指向的 {OWNER}/{REPO}，"
+            "project-status-sync 未为本仓库配置，跳过"
+        )
+        return
 
     if args.all:
         sync_all()
