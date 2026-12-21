@@ -1,6 +1,6 @@
 import pytest
 
-from scripts.project_status_sync import derive_status
+from scripts.project_status_sync import OWNER, REPO, _is_configured_repo, derive_status
 
 
 @pytest.mark.parametrize(
@@ -26,3 +26,20 @@ from scripts.project_status_sync import derive_status
 )
 def test_derive_status_priority(state, labels, has_assignee, has_open_closing_pr, expected):
     assert derive_status(state, labels, has_assignee, has_open_closing_pr) == expected
+
+
+def test_is_configured_repo_matches_configured_repo(monkeypatch):
+    monkeypatch.setenv("GITHUB_REPOSITORY", f"{OWNER}/{REPO}")
+    assert _is_configured_repo() is True
+
+
+def test_is_configured_repo_rejects_fork(monkeypatch):
+    # fork 上 OWNER/REPO 仍指向上游，守卫应判定未配置，main 直接跳过而非每日失败
+    monkeypatch.setenv("GITHUB_REPOSITORY", "someone-else/some-fork")
+    assert _is_configured_repo() is False
+
+
+def test_is_configured_repo_unset_env_is_local_run(monkeypatch):
+    # 本地手动运行不设 GITHUB_REPOSITORY，不受守卫限制
+    monkeypatch.delenv("GITHUB_REPOSITORY", raising=False)
+    assert _is_configured_repo() is True
